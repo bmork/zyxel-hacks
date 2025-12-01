@@ -1,0 +1,11 @@
+CMAKE_MINIMUM_REQUIRED(VERSION 3.5)
+
+PROJECT(zyxel-hacks C)
+INCLUDE(GNUInstallDirs)
+
+ADD_DEFINITIONS(-Wall -Wno-unused-parameter)
+
+ADD_EXECUTABLE(zyeng zyeng.c)
+ADD_EXECUTABLE(mkzywinfo mkzywinfo.c)
+INSTALL(TARGETS zyeng RUNTIME)
+INSTALL(TARGETS mkzywinfo RUNTIME)
