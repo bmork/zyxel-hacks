@@ -7,6 +7,9 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <inttypes.h>
+#ifdef __APPLE__
+#include <net/if.h>
+#endif
 #include <netinet/in.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -71,15 +74,47 @@ int main(int argc, char **argv)
 	}
 	if (signal(SIGINT, sig_handler) == SIG_ERR)
 		goto err;
+
+#ifdef __APPLE__
+	unsigned int ifindex = if_nametoindex(argv[1]);
+	if (ifindex == 0) {
+		fprintf(stderr, "Unknown interface: %s\n", argv[1]);
+		exit(EXIT_FAILURE);
+	}
+#endif
+
 	fd = socket(AF_INET, SOCK_DGRAM, 0);
-	if (fd < 0 || connect(fd, (struct sockaddr *)&dest, sizeof(dest)) < 0)
+	if (fd < 0)
+		goto err;
+
+#ifdef __APPLE__
+	if (setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &ifindex, sizeof(ifindex)) < 0)
+		goto err;
+
+	struct ip_mreqn mreqn = {0};
+	mreqn.imr_ifindex = ifindex;
+	if (setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &mreqn, sizeof(mreqn)) < 0)
+		goto err;
+
+	int one = 1;
+	if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one)) < 0)
+		goto err;
+#else
+	if (connect(fd, (struct sockaddr *)&dest, sizeof(dest)) < 0)
 		goto err;
 	if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,  argv[1], strlen(argv[1])) < 0)
 		goto err;
+#endif
 
 	fprintf(stderr, "Press Ctrl+C to stop\n");
 	while (!exiting) {
-		if (send(fd, &hdr, sizeof(hdr), MSG_DONTROUTE) < 0)
+		if (
+#ifdef __APPLE__
+		    sendto(fd, &hdr, sizeof(hdr), 0, (struct sockaddr *)&dest, sizeof(dest))
+#else
+		    send(fd, &hdr, sizeof(hdr), MSG_DONTROUTE)
+#endif
+		    < 0)
 			goto err;
 		sleep(1);
 	};
